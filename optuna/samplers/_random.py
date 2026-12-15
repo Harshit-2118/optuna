@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import TYPE_CHECKING
 
 from optuna._transform import _SearchSpaceTransform
@@ -67,6 +68,18 @@ class RandomSampler(BaseSampler):
     ) -> Any:
         search_space = {param_name: param_distribution}
         trans = _SearchSpaceTransform(search_space)
-        trans_params = self._rng.rng.uniform(trans.bounds[:, 0], trans.bounds[:, 1])
+        bounds = trans.bounds
+        low, high = map(float, bounds[0])
+        # Finite endpoints may still have an unrepresentable difference.
+        # Sample at half scale to avoid overflow in NumPy's subtraction.
+        if (
+            len(bounds) == 1
+            and math.isfinite(low)
+            and math.isfinite(high)
+            and not math.isfinite(high - low)
+        ):
+            trans_params = self._rng.rng.uniform(low / 2, high / 2, size=1) * 2
+        else:
+            trans_params = self._rng.rng.uniform(bounds[:, 0], bounds[:, 1])
 
         return trans.untransform(trans_params)[param_name]
